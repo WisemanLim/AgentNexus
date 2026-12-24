@@ -5,7 +5,8 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core import security
-from app.core.auth import ROLE_LABELS, ROLE_PERMS, Principal, _JWKS, current_principal, require
+from app.core.auth import (ROLE_LABELS, ROLE_PERMS, Principal, _JWKS, check_grant, current_principal, require,
+                           role_perms)
 from app.core.errors import bad_request, conflict, forbidden, not_found
 from app.core.http import sync_client
 from app.core.ids import new_id
@@ -123,8 +124,7 @@ class UserPatch(BaseModel):
 
 
 def _is_admin(p: Principal) -> bool:
-    """플랫폼 관리자 — admin 역할이면서 이 토큰 스코프에 admin:write 가 있을 때 (좁힌 admin PAT 로 admin 을 만들지 못하게, 59th)."""
-    return "admin" in (p.roles or []) and p.has("admin:write")
+    return p.is_admin()
 
 
 def _check_roles(roles: list[str], p: Principal | None = None) -> None:
@@ -171,6 +171,8 @@ def patch_user(user_id: str, body: UserPatch, p: Principal = Depends(require("id
         raise forbidden("플랫폼 관리자 계정은 관리자만 바꿀 수 있습니다.", code="admin_grant_forbidden")
     if "roles" in changes:
         _check_roles(changes["roles"], p)
+        if user.sub == p.sub:  # 자기 역할 변경으로 권한을 넓히지 못하게
+            check_grant(p, p.permissions(), set().union(*(role_perms(r) for r in changes["roles"])))
     for k, v in changes.items():
         setattr(user, k, v)
     db.commit()

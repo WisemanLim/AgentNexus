@@ -79,6 +79,10 @@ class Principal:
         perms = self.permissions()
         return "*" in perms or perm in perms
 
+    def is_admin(self) -> bool:
+        """플랫폼 관리자 — admin 역할이면서 이 토큰 스코프에 admin:write 가 있을 때 (좁힌 admin PAT 로 admin 을 만들지 못하게, 59th)."""
+        return "admin" in (self.roles or []) and self.has("admin:write")
+
     def snapshot(self) -> dict:
         return {"sub": self.sub, "kind": self.kind, "name": self.name, "email": self.email, "roles": self.roles,
                 "groups": self.groups, "team": self.team, "user_id": self.user_id}
@@ -113,6 +117,22 @@ def role_perms(role: str, overrides: dict | None = None) -> set[str]:
         return base
     ov = (rbac_overrides() if overrides is None else overrides).get(role) or {}
     return (base | set(ov.get("add") or [])) - set(ov.get("remove") or [])
+
+
+def check_grant(p: Principal, before: set[str], after: set[str], own: bool = True) -> None:
+    """권한 변경 상한 — admin:write 는 주는 것도 빼는 것도 admin 만, 자기 권한(own)은 스스로 넓힐 수 없다."""
+    if p.is_admin():
+        return
+    if "admin:write" in before ^ after:
+        raise forbidden("admin:write 권한은 플랫폼 관리자만 바꿀 수 있습니다.", code="admin_grant_forbidden")
+    over = sorted(x for x in after - before if not p.has(x))
+    if own and over:
+        raise forbidden(f"자신에게 없는 권한을 스스로 추가할 수 없습니다: {', '.join(over)}", code="grant_exceeds_own")
+
+
+def check_override_grant(p: Principal, old: dict, new: dict) -> None:
+    for role in ROLE_PERMS:
+        check_grant(p, role_perms(role, old), role_perms(role, new), own=role in (p.roles or []))
 
 
 # ── 외부 IdP JWKS 캐시 ──

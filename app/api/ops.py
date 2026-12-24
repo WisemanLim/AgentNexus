@@ -188,6 +188,7 @@ def put_rbac(body: RbacIn, p: Principal = Depends(require("identity:write")), db
             raise bad_request(f"알 수 없는 권한: {bad}")
         if add or rem:
             clean[role] = {"add": add, "remove": rem}
+    A.check_override_grant(p, _setting(db, "rbac.overrides", {}) or {}, clean)
     put_setting(db, "rbac.overrides", clean, p.sub)
     db.commit()
     A.reset_rbac_cache()
@@ -742,6 +743,8 @@ def settings_revert(history_id: str = Body(..., embed=True), p: Principal = Depe
     h = db.get(SettingHistory, history_id)
     if h is None:
         raise not_found("setting history")
+    if h.key == "rbac.overrides":  # 되돌리기로 권한 부여 상한을 우회하지 못하게
+        A.check_override_grant(p, _setting(db, h.key, {}) or {}, h.value or {})
     if h.value is None:
         row = db.get(Setting, h.key)
         if row is not None:

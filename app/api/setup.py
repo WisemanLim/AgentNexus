@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import keys
 from app.core.auth import ROLE_PERMS, Principal, _user_principal, authenticate_token, bearer, require
-from app.core.errors import ApiError, bad_request, conflict
+from app.core.errors import ApiError, bad_request, conflict, forbidden
 from app.core.http import sync_client
 from app.core.ids import new_id, slugify
 from app.core.config import settings
@@ -48,6 +48,15 @@ def actor(request: Request, db: Session = Depends(get_db)) -> Actor:
     if not p.has("admin:write"):
         raise ApiError(403, "forbidden", "첫 실행 설정은 플랫폼 운영자(관리자)만 할 수 있습니다.")
     return Actor(p.sub, "admin", p)
+
+
+def identity_actor(a: Actor = Depends(actor), db: Session = Depends(get_db)) -> Actor:
+    """관리자 계정을 만드는 단계 — 첫 실행 중에만, 설정 코드 또는 admin 역할만 (operator 의 admin:write 로는 불가)."""
+    if S.completed(db):
+        raise ApiError(403, "setup_completed", "첫 실행이 끝났습니다 — 관리자 계정은 신원 화면에서 관리하세요.")
+    if a.principal is not None and not a.principal.is_admin():
+        raise forbidden("관리자 단계는 플랫폼 관리자만 진행할 수 있습니다.", code="admin_grant_forbidden")
+    return a
 
 
 def _run_principal(db: Session, a: Actor) -> Principal:
@@ -88,6 +97,8 @@ def claim(body: ClaimIn, db: Session = Depends(get_db)):
 @router.post("/code")
 def reissue(p: Principal = Depends(require("admin:write")), db: Session = Depends(get_db)):
     """설정 코드 재발급 (CLI `nexus install code` 와 같음) — 평문은 이 응답에만."""
+    if not p.is_admin():  # 설정 코드 = 관리자 계정을 만드는 자격
+        raise forbidden("설정 코드는 플랫폼 관리자만 재발급할 수 있습니다.", code="admin_grant_forbidden")
     if S.completed(db):
         raise bad_request("첫 실행이 이미 끝났습니다.", code="setup_completed")
     code, exp = S.new_code(db, p.sub)
@@ -143,7 +154,7 @@ class IdentityIn(BaseModel):
 
 
 @router.post("/identity")
-def identity(body: IdentityIn, a: Actor = Depends(actor), db: Session = Depends(get_db)):
+def identity(body: IdentityIn, a: Actor = Depends(identity_actor), db: Session = Depends(get_db)):
     problems = S.password_problems(body.admin.password, body.admin.username)
     if problems:
         raise ApiError(400, "weak_password", "비밀번호 정책: " + " · ".join(problems), extra={"problems": problems})
@@ -161,6 +172,8 @@ def identity(body: IdentityIn, a: Actor = Depends(actor), db: Session = Depends(
     user = db.scalars(select(User).where(User.username == body.admin.username)).first()
     if user is not None and "admin" not in (user.roles or []):
         raise conflict("같은 이름의 일반 사용자가 있습니다 — 다른 관리자 ID 를 쓰세요.")
+    if user is not None and a.principal is not None and user.sub != a.sub:
+        raise conflict("이미 있는 다른 관리자 계정은 여기서 재설정할 수 없습니다.")
     if user is None:
         user = User(id=new_id("usr"), sub=f"usr_{slugify(body.admin.username)}", issuer=security.issuer(),
                     username=body.admin.username, name=body.admin.username, roles=["admin"], team="team-platform")

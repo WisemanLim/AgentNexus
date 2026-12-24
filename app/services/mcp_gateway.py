@@ -170,7 +170,15 @@ async def _external_token(srv: ServerRef, p: Principal, scopes: list[str] | None
         form = {"grant_type": "client_credentials", "client_id": auth.get("client_id", ""),
                 "client_secret": secret or "", "scope": scope, "resource": srv.endpoint or ""}
     else:
-        form = {"grant_type": identity.GRANT_TOKEN_EXCHANGE, "subject_token": p.raw_token or "",
+        # 사용자 플랫폼 토큰 원본은 밖으로 보내지 않는다 — 이 서버 전용(aud=mcp:<id>) 단기 토큰만. 플랫폼은 이 aud 를 거부한다
+        def _subject():
+            with SessionLocal() as db:
+                return identity.exchange(db, p, f"mcp:{srv.id}", scopes, actor="gateway")["access_token"]
+        try:
+            subject = await run_in_threadpool(_subject)
+        except Exception as exc:  # noqa: BLE001 — ApiError(token_exchange_failed)
+            raise RpcError(FORBIDDEN, getattr(exc, "detail", str(exc)), {"code": "token_exchange_failed"}) from exc
+        form = {"grant_type": identity.GRANT_TOKEN_EXCHANGE, "subject_token": subject,
                 "subject_token_type": identity.TOKEN_TYPE_ACCESS, "resource": srv.endpoint or "", "scope": scope,
                 "client_id": auth.get("client_id", "agentnexus-gateway")}
     async with async_client(timeout=10) as http:
