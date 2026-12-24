@@ -196,7 +196,7 @@
 | d3-zoom | 3.0.0 | ISC |
 | decimal.js-light | 2.5.1 | MIT |
 | detect-node-es | 1.1.0 | MIT |
-| es-toolkit | 1.52.0 | MIT |
+| es-toolkit | 1.54.0 | MIT |
 | eventemitter3 | 5.0.4 | MIT |
 | get-nonce | 1.0.1 | MIT |
 | immer | 11.1.21 | MIT |
