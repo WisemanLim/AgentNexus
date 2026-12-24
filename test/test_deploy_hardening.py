@@ -99,3 +99,12 @@ def test_install_runs_verified_images(cli_env):  # noqa: F811
     unsigned = run("install", "compose", "--dry-run", "--allow-unsigned")
     assert signed.exit_code == 0 and unsigned.exit_code == 0
     assert "up -d --build" not in signed.output and "up -d" in signed.output and "up -d --build" in unsigned.output
+
+
+def test_unset_env_is_prod_and_helm_trusts_no_proxy(monkeypatch):
+    """APP_ENV 없이 띄운 이미지는 운영 취급(고정 비밀번호 시드 계정 없음) · 차트 기본은 X-Forwarded-For 를 믿지 않는다."""
+    from app.core.config import Settings
+    monkeypatch.delenv("APP_ENV", raising=False)
+    assert Settings(_env_file=None).app_env == "prod"
+    values = yaml.safe_load((ROOT / "deploy/helm/agentnexus/values.yaml").read_text())
+    assert values["api"]["forwardedAllowIps"] == "127.0.0.1"

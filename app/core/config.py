@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
     app_name: str = "wise-agentnexus"
-    app_env: str = "local"
+    app_env: str = "prod"  # 미설정 = 운영 취급 — 개발 계정 시드·password grant 는 APP_ENV=local|test 를 명시할 때만
     db_engine: str = "sqlite"
     database_url: str = "sqlite:////app/data/app.db"
     # PostgreSQL 세션 상한 (D22-①, 0 = 끔) — 오래 걸리는 문장·잠금 대기가 풀 연결을 붙잡지 않게. 마이그레이션은 상한 없이 실행

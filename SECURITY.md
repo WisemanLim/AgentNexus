@@ -26,7 +26,7 @@
 - TLS 는 Ingress(또는 메시)에서 종료, gRPC 바인딩은 `A2A_GRPC_TLS_CERT`·`A2A_GRPC_TLS_KEY` 또는 Helm `a2aGrpc.tls.secretName`.
 - NetworkPolicy `ingressFrom` 으로 api·a2a-grpc 수신 출처를 Ingress 컨트롤러로 제한, 클러스터 egress 정책으로 내부망·메타데이터 접근 제한.
 - 의존성·이미지 갱신은 Dependabot(`.github/dependabot.yml`) PR 과 CI(`.github/workflows/ci.yml`)의 감사 단계로 확인.
-- Helm `api.forwardedAllowIps` 를 Ingress 컨트롤러 파드 CIDR 로 좁힌다(기본 `*` — 넓으면 다른 파드가 `X-Forwarded-For` 로 IP 허용 목록·감사 IP 를 속인다).
+- Helm `api.forwardedAllowIps` 를 Ingress 컨트롤러 파드 CIDR 로 지정한다(기본 `127.0.0.1` — 프록시를 믿지 않아 모든 요청이 컨트롤러 IP 로 보인다. `*` 는 다른 파드가 `X-Forwarded-For` 로 IP 허용 목록·감사 IP 를 속일 수 있다).
 - 데모가 필요 없으면 `demo.enabled=false` — 데모 행(참조 MCP·데모 A2A·워크로드)도 시드하지 않는다.
 - 워크플로 액션은 커밋 SHA 로 고정되어 있다(태그 주석) — 갱신은 Dependabot PR 로만.
 - 에어갭 번들은 `cosign sign-blob --key … manifest.json > manifest.json.sig` 로 서명한다. 공개키는 번들과 **다른 경로**로 전달하고 `nexus bundle import --cosign-key <공개키>` 로 검증한다 — 번들 안의 키는 번들과 함께 바뀔 수 있어 쓰지 않는다(59th). `--allow-unsigned` 는 PoC 전용.
