@@ -240,7 +240,7 @@ New keys go into `.env.local`, `.env.prod` (CHANGE_ME) and `.env.example` togeth
 
 | Variable | local | prod |
 |----------|-------|------|
-| `APP_ENV` / `DB_ENGINE` | `local` / `sqlite` | `prod` / `postgres` |
+| `APP_ENV` / `DB_ENGINE` | `local` / `sqlite` | `prod` / `postgres` — an unset `APP_ENV` means `prod` (no seed accounts; the first admin comes from `BOOTSTRAP_ADMIN_PASSWORD`) |
 | `DATABASE_URL` | SQLite file | connection string to `db` (CHANGE_ME → injected) |
 | `DB_USER` / `DB_PASSWORD` / `DB_NAME` | — | RDBMS account |
 | `API_PORT` / `BIND_HOST` | `8800` / `127.0.0.1` | per host |
@@ -352,7 +352,7 @@ the demo reference servers, built-in PostgreSQL, Valkey and OPA (optional), Netw
 an Ingress or a Gateway API HTTPRoute (kgateway), a ServiceMonitor, and `helm test`. Signing and encryption keys are generated at install time
 and kept in a Secret (`lookup` + `resource-policy: keep`). Invalid combinations (several replicas on an RWO volume, no external DB, and so on)
 are rejected at render time.
-Round-2 review fixes (51st): with `demo.enabled=false` the demo rows (reference MCP, demo A2A, workload, KB) are not seeded either (`SEED_DEMO`); narrowing `networkPolicy.ingressFrom` still lets same-release internal callers (api, mcp-servers, a2a-demo, a2a-grpc) reach api; `api.forwardedAllowIps` (default `*`) — narrow it to the Ingress controller pod CIDR in production (if left wide, other pods can spoof `X-Forwarded-For` and fool the IP allowlist and audit IPs).
+Round-2 review fixes (51st): with `demo.enabled=false` the demo rows (reference MCP, demo A2A, workload, KB) are not seeded either (`SEED_DEMO`); narrowing `networkPolicy.ingressFrom` still lets same-release internal callers (api, mcp-servers, a2a-demo, a2a-grpc) reach api; `api.forwardedAllowIps` (default `127.0.0.1` = trust no proxy) — behind an Ingress set it to the controller pod CIDR so the IP allowlist, audit IPs and per-IP limits see the real client (`*` lets other pods spoof `X-Forwarded-For`).
 Round 11 (54th): unless a2a-grpc receives TLS it uses native gRPC probes (`grpc.health.v1`, readiness includes the api), with TLS it uses TCP; `a2aGrpc.topologySpreadConstraints`; a PDB for a2a-grpc when it has 2+ replicas; api and demo pods carry `checksum/secret` so a Secret change restarts them.
 
 ```bash

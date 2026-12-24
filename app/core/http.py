@@ -4,6 +4,7 @@ import ipaddress
 import socket
 import time
 
+import httpcore
 import httpx
 from opentelemetry import propagate
 
@@ -183,14 +184,66 @@ async def read_capped(request, limit: int) -> bytes | None:
     return bytes(buf)
 
 
+def _check_peer(stream):
+    """연결한 실제 주소를 다시 본다 — 위 가드의 이름 해석과 연결 사이에 DNS 답이 바뀌어도(리바인딩) 요청을 보내기 전에 끊는다."""
+    addr = stream.get_extra_info("server_addr")
+    return bool(addr) and _blocked_ip(str(addr[0]))
+
+
+class _PeerCheckAsync(httpcore.AsyncNetworkBackend):
+    def __init__(self, inner: httpcore.AsyncNetworkBackend) -> None:
+        self.inner = inner
+
+    async def connect_tcp(self, host, *args, **kw):
+        stream = await self.inner.connect_tcp(host, *args, **kw)
+        if _check_peer(stream):
+            await stream.aclose()
+            raise httpcore.ConnectError(f"메타데이터·링크 로컬 주소로 연결됨: {host}")
+        return stream
+
+    async def connect_unix_socket(self, *args, **kw):
+        return await self.inner.connect_unix_socket(*args, **kw)
+
+    async def sleep(self, seconds: float) -> None:
+        await self.inner.sleep(seconds)
+
+
+class _PeerCheckSync(httpcore.NetworkBackend):
+    def __init__(self, inner: httpcore.NetworkBackend) -> None:
+        self.inner = inner
+
+    def connect_tcp(self, host, *args, **kw):
+        stream = self.inner.connect_tcp(host, *args, **kw)
+        if _check_peer(stream):
+            stream.close()
+            raise httpcore.ConnectError(f"메타데이터·링크 로컬 주소로 연결됨: {host}")
+        return stream
+
+    def connect_unix_socket(self, *args, **kw):
+        return self.inner.connect_unix_socket(*args, **kw)
+
+    def sleep(self, seconds: float) -> None:
+        self.inner.sleep(seconds)
+
+
+def _guard_peer(client, transport_cls, backend_cls):
+    # httpx 는 네트워크 백엔드를 공개 인자로 받지 않는다 — 비공개 속성 이름이 바뀌면 test_egress_peer 가 실패한다
+    if isinstance(client._transport, transport_cls):
+        pool = client._transport._pool
+        pool._network_backend = backend_cls(pool._network_backend)
+    return client
+
+
 def async_client(timeout: float | None = None, **kw) -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=timeout or settings.upstream_timeout, mounts=dict(_ASYNC_MOUNTS) or None,
-                             event_hooks={"request": [_inject_async]}, **kw)
+    client = httpx.AsyncClient(timeout=timeout or settings.upstream_timeout, mounts=dict(_ASYNC_MOUNTS) or None,
+                               event_hooks={"request": [_inject_async]}, **kw)
+    return _guard_peer(client, httpx.AsyncHTTPTransport, _PeerCheckAsync)
 
 
 def sync_client(timeout: float | None = None, **kw) -> httpx.Client:
-    return httpx.Client(timeout=timeout or settings.upstream_timeout, mounts=dict(_SYNC_MOUNTS) or None,
-                        event_hooks={"request": [_inject_sync]}, **kw)
+    client = httpx.Client(timeout=timeout or settings.upstream_timeout, mounts=dict(_SYNC_MOUNTS) or None,
+                          event_hooks={"request": [_inject_sync]}, **kw)
+    return _guard_peer(client, httpx.HTTPTransport, _PeerCheckSync)
 
 
 class StreamingASGITransport(httpx.AsyncBaseTransport):

@@ -26,7 +26,7 @@ api:
   affinity: {}
   topologySpreadConstraints: []  # 존·노드 분산 (D18-③) — 예: [{maxSkew: 1, topologyKey: topology.kubernetes.io/zone, whenUnsatisfiable: DoNotSchedule}] (labelSelector 는 차트가 채움)
   extraEnv: {}            # 추가 비밀 아닌 env (예: OTLP_ENDPOINT)
-  forwardedAllowIps: "*"  # X-Forwarded-For 를 믿을 프록시 주소 — 운영은 Ingress 컨트롤러 파드 CIDR 로 좁힌다(넓으면 다른 파드가 클라이언트 IP 를 위조해 IP 허용 목록·감사 IP 를 속인다)
+  forwardedAllowIps: "127.0.0.1"  # X-Forwarded-For 를 믿을 프록시 주소(쉼표 구분 IP·CIDR) — 기본은 아무 프록시도 믿지 않음(클라이언트 IP = Ingress 컨트롤러 파드 IP). Ingress 뒤에서는 컨트롤러 파드 CIDR 을 지정한다("*" 는 다른 파드가 클라이언트 IP 를 위조할 수 있어 쓰지 않는다)
 
 autoscaling:
   enabled: false

@@ -242,7 +242,7 @@ nexus keys status · nexus keys rotate --kind signing|encryption --yes · nexus 
 
 | 변수 | local | prod |
 |------|-------|------|
-| `APP_ENV` / `DB_ENGINE` | `local` / `sqlite` | `prod` / `postgres` |
+| `APP_ENV` / `DB_ENGINE` | `local` / `sqlite` | `prod` / `postgres` — `APP_ENV` 를 주지 않으면 `prod` 로 취급(시드 계정 없음, 첫 관리자는 `BOOTSTRAP_ADMIN_PASSWORD`) |
 | `DATABASE_URL` | SQLite 파일 | `db` 서비스 접속 문자열 (CHANGE_ME → 주입) |
 | `DB_USER` / `DB_PASSWORD` / `DB_NAME` | — | RDBMS 계정 |
 | `API_PORT` / `BIND_HOST` | `8800` / `127.0.0.1` | 호스트에 맞게 |
@@ -353,7 +353,7 @@ PUT /api/v1/gateway/security       {"mtls":{"upstream":"required"}}   # disabled
 내장 PostgreSQL·Valkey·OPA(선택), NetworkPolicy(backend 는 api 에서만 수신), HPA·PDB, Ingress 또는 Gateway API HTTPRoute(kgateway),
 ServiceMonitor, `helm test`. 서명·암호화 키는 설치 시 생성해 Secret 에 보존(`lookup` + `resource-policy: keep`).
 잘못된 조합(다중 복제 + RWO 볼륨, 외부 DB 미지정 등)은 렌더 단계에서 거부한다.
-2차 검토 반영(51st): `demo.enabled=false` 면 데모 행(참조 MCP·데모 A2A·워크로드·KB)도 시드하지 않는다(`SEED_DEMO`) · `networkPolicy.ingressFrom` 을 좁혀도 같은 릴리스 내부 호출자(api·mcp-servers·a2a-demo·a2a-grpc)는 차트가 연다 · `api.forwardedAllowIps`(기본 `*`) — 운영은 Ingress 컨트롤러 파드 CIDR 로 좁힌다(넓으면 다른 파드가 `X-Forwarded-For` 로 IP 허용 목록·감사 IP 를 속일 수 있다).
+2차 검토 반영(51st): `demo.enabled=false` 면 데모 행(참조 MCP·데모 A2A·워크로드·KB)도 시드하지 않는다(`SEED_DEMO`) · `networkPolicy.ingressFrom` 을 좁혀도 같은 릴리스 내부 호출자(api·mcp-servers·a2a-demo·a2a-grpc)는 차트가 연다 · `api.forwardedAllowIps`(기본 `127.0.0.1` = 프록시를 믿지 않음) — Ingress 뒤에서는 컨트롤러 파드 CIDR 을 지정해야 IP 허용 목록·감사 IP·IP별 한도가 실제 클라이언트 IP 로 동작한다(`*` 는 다른 파드가 `X-Forwarded-For` 로 속일 수 있어 쓰지 않는다).
 11차(54th): a2a-grpc 는 TLS 수신이 아니면 네이티브 gRPC 프로브(`grpc.health.v1`, readiness = api 까지), TLS 면 TCP · `a2aGrpc.topologySpreadConstraints` · 복제 2개 이상이면 a2a-grpc PDB · api·데모 파드는 `checksum/secret` 으로 시크릿 교체 시 재기동.
 
 ```bash
