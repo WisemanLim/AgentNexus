@@ -2,6 +2,7 @@
 import asyncio
 import ipaddress
 import socket
+import ssl
 import time
 
 import httpcore
@@ -42,6 +43,18 @@ _RESOLVED: dict[str, tuple[float, bool]] = {}  # host → (시각, 차단 여부
 
 class EgressBlocked(httpx.TransportError):
     """메타데이터·링크 로컬 대상으로의 아웃바운드 요청."""
+
+
+def error_label(exc: BaseException) -> str:
+    """연결 오류의 짧은 이름 — 인증서 검증 실패면 OpenSSL 사유를 붙인다. Python 3.13 은 엄격 검증(VERIFY_X509_STRICT)이라
+    AKI 등이 없는 인증서를 거부하는데, 이름(ConnectError)만으로는 원인을 알 수 없다. 사유의 접속 호스트 이름은 뺀다."""
+    cause: BaseException | None = exc
+    while cause is not None:
+        if isinstance(cause, ssl.SSLCertVerificationError):
+            return (f"{type(exc).__name__} — 인증서 검증 실패: {cause.verify_message.split(',')[0]}"
+                    " (README 「업스트림 인증서 요건」)")
+        cause = cause.__cause__ or cause.__context__
+    return type(exc).__name__
 
 
 def _blocked_ip(value: str) -> bool:

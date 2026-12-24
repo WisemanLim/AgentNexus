@@ -15,7 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core import keys
 from app.core.auth import ROLE_PERMS, Principal, _user_principal, authenticate_token, bearer, require
 from app.core.errors import ApiError, bad_request, conflict, forbidden
-from app.core.http import sync_client
+from app.core.http import error_label, sync_client
 from app.core.ids import new_id, slugify
 from app.core.config import settings
 from app.db import SessionLocal, get_db, utcnow
@@ -224,7 +224,7 @@ def _probe(base: str | None) -> dict:
             res = http.get(base.rstrip("/") + "/models")
         return {"ok": res.status_code < 500, "latency_ms": round((time.perf_counter() - t0) * 1000), "status": res.status_code}
     except Exception as exc:  # noqa: BLE001 — 미기동 로컬 모델
-        return {"ok": False, "note": f"응답 없음 ({type(exc).__name__})"}
+        return {"ok": False, "note": f"응답 없음 ({error_label(exc)})"}
 
 
 @router.get("/models")

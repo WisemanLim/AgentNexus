@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import Principal
 from app.core.config import settings
+from app.core.http import error_label
 from app.models import RateLimit, UsageRecord
 from app.services.notify import notify
 
@@ -189,7 +190,7 @@ class RedisBackend:
         except (redis.ConnectionError, redis.TimeoutError, OSError) as exc:
             self._down_until, self.degraded_events = time.monotonic() + self.DEGRADE_S, self.degraded_events + 1
             from app.core import logs
-            logs.event("warning", "gateway", f"Valkey 연결 실패 — {self.DEGRADE_S:.0f}초 동안 워커 로컬 한도로 동작", error=type(exc).__name__)
+            logs.event("warning", "gateway", f"Valkey 연결 실패 — {self.DEGRADE_S:.0f}초 동안 워커 로컬 한도로 동작", error=error_label(exc))
             return local()
 
     def take(self, key: str, rate: float, burst: int, cost: float = 1.0) -> tuple[bool, float]:
@@ -277,7 +278,7 @@ def backend_status() -> dict:
         try:
             return {"backend": "valkey", "ok": b.ping(), "degraded": degraded, "degraded_events": b.degraded_events}
         except Exception as exc:  # noqa: BLE001
-            return {"backend": "valkey", "ok": False, "error": type(exc).__name__, "degraded": True,
+            return {"backend": "valkey", "ok": False, "error": error_label(exc), "degraded": True,
                     "degraded_events": b.degraded_events}
     return {"backend": "memory", "ok": True}
 

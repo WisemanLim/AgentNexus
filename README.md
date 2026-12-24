@@ -5,7 +5,7 @@ MCP + AI Gateway + A2A 통합 에이전트 플랫폼. 사용자는 자연어로 
 
 > 기준 문서: [PRD.md](PRD.md) (원본 `.docs/AgentNexus_PRD.pdf` · `.docs/AgentNexus_UI_Design.pdf`) · 구현 계획 [docs/implementation-plan.md](docs/implementation-plan.md)
 > · 규제 오버레이 [COMPLIANCE.md](COMPLIANCE.md) · English: [README.en.md](README.en.md)
-> 스택: Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 8 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (선택) OPA
+> 스택: Python 3.13 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 8 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (선택) OPA
 
 ## 구성요소
 
@@ -345,6 +345,20 @@ $ curl -s -H "Authorization: Bearer $OPS" http://127.0.0.1:8800/api/v1/gateway/b
 POST /api/v1/gateway/secrets       {"name":"jira-ca","kind":"certificate","value":"-----BEGIN CERTIFICATE-----…"}
 PATCH /api/v1/mcp-servers/jira     {"auth":{…,"tls":{"ca_secret":"jira-ca","client_cert_secret":"jira-client","verify":true}}}
 PUT /api/v1/gateway/security       {"mtls":{"upstream":"required"}}   # disabled · optional(기본) · required(fail closed, 403 mtls_required)
+```
+
+### 업스트림 인증서 요건 (업그레이드 주의)
+
+이미지가 Python 3.13 으로 올라가면서 게이트웨이가 접속하는 TLS 서버(HTTPS 업스트림 MCP·A2A·LLM·외부 IdP, `rediss://` Valkey)의 인증서를 RFC 5280 대로
+**엄격하게** 검증한다. 3.12 에서 통과하던 사설 CA 인증서도 Authority Key Identifier(AKI) 등이 없으면 거부되고, 서버 상태·오류에
+`인증서 검증 실패: Missing Authority Key Identifier` 처럼 이유가 나온다. 검증을 끄지 말고(`verify:false`) 인증서를 다시 발급한다 —
+서버 인증서에 AKI, CA 인증서에 SKI·critical `basicConstraints=CA:TRUE`·`keyUsage=keyCertSign`. gRPC(`grpcs://`)·PostgreSQL 연결은 바뀌지 않는다. 업그레이드 전 점검:
+
+```bash
+# 파일로 받은 인증서 — OK 가 아니면 다시 발급
+openssl verify -x509_strict -CAfile ca.crt server.crt
+# 떠 있는 서버 — Verify return code: 0 (ok) 이어야 한다
+openssl s_client -connect host:443 -servername host -CAfile ca.crt -x509_strict -verify_return_error </dev/null
 ```
 
 ## Kubernetes (Helm) · 에어갭

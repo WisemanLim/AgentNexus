@@ -104,3 +104,14 @@ def H(tokens):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def strict_x509(builder, key, issuer_key, ca: bool = False):
+    """시험 인증서 확장 — Python 3.13 기본 엄격 검증(RFC 5280)을 통과하는 구성: 기본 제약·키 용도·SKI·AKI."""
+    from cryptography import x509
+    return (builder.add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(digital_signature=True, key_cert_sign=ca, crl_sign=ca, content_commitment=False,
+                                         key_encipherment=False, data_encipherment=False, key_agreement=False,
+                                         encipher_only=False, decipher_only=False), critical=True)
+            .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+            .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(issuer_key.public_key()), critical=False))

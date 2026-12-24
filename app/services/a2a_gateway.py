@@ -27,7 +27,7 @@ from app.core import logs, metrics
 from app.core.auth import Principal
 from app.core.config import settings
 from app.core.context import current_trace_id
-from app.core.http import async_client
+from app.core.http import async_client, error_label
 from app.core.tracing import span
 from app.core.ids import new_id, token_urlsafe
 from app.db import SessionLocal, utcnow
@@ -92,7 +92,7 @@ async def fetch_card(card_url: str, tls_cfg: dict | None = None) -> dict:
         async with async_client(timeout=10, **tls_kw) as http:
             res = await http.get(card_url)
     except httpx.HTTPError as exc:
-        raise A2AError(-32603, f"Agent Card 조회 실패: {type(exc).__name__}", http_status=502) from exc
+        raise A2AError(-32603, f"Agent Card 조회 실패: {error_label(exc)}", http_status=502) from exc
     if res.status_code != 200:
         raise A2AError(-32603, f"Agent Card 조회 실패 ({res.status_code})", http_status=502)
     try:
@@ -165,8 +165,8 @@ async def refresh_card(agent_id: str, actor: str = "system:gateway") -> dict:
         async with async_client(timeout=10, **tls_kw) as http:
             res = await http.get(card_url, headers={"If-None-Match": etag} if etag and old else {})
     except httpx.HTTPError as exc:
-        await run_in_threadpool(_record_check, agent_id, "error", None, etag, None, f"{type(exc).__name__}")
-        raise A2AError(-32603, f"Agent Card 조회 실패: {type(exc).__name__} — 이전 캐시 유지", http_status=502) from exc
+        await run_in_threadpool(_record_check, agent_id, "error", None, etag, None, error_label(exc))
+        raise A2AError(-32603, f"Agent Card 조회 실패: {error_label(exc)} — 이전 캐시 유지", http_status=502) from exc
     max_age = None
     import re as _re
     if m := _re.search(r"max-age=(\d+)", res.headers.get("cache-control", "")):
@@ -299,7 +299,7 @@ async def _client_credentials(agent: AgentRef) -> str:
             res = await http.post(url, data=form)
         tok = res.json() if res.status_code < 400 else {}
     except (httpx.HTTPError, ValueError) as exc:
-        raise A2AError(-32003, f"OAuth2 토큰 발급 실패: {type(exc).__name__}", {"code": "token_exchange_failed"}) from exc
+        raise A2AError(-32003, f"OAuth2 토큰 발급 실패: {error_label(exc)}", {"code": "token_exchange_failed"}) from exc
     if not tok.get("access_token"):
         raise A2AError(-32003, f"OAuth2 토큰 발급 실패: HTTP {res.status_code}", {"code": "token_exchange_failed"})
     _cache_token(key, time.time() + int(tok.get("expires_in") or 300), tok["access_token"])
@@ -336,7 +336,7 @@ async def _rest_rpc(url: str, op: str, params: dict, headers: dict, tls_kw: dict
             status, raw = await _fetch(http, method, f"{url.rstrip('/')}/{path}", params=query, headers=hdr,
                                        **({"json": body} if body is not None else {}))
     except httpx.HTTPError as exc:
-        raise A2AError(-32603, f"원격 에이전트 연결 실패: {type(exc).__name__}", http_status=502) from exc
+        raise A2AError(-32603, f"원격 에이전트 연결 실패: {error_label(exc)}", http_status=502) from exc
     if status in (401, 403):
         raise A2AError(-32003, f"원격 에이전트 인증 실패 ({status})", http_status=502)
     if status >= 400:
@@ -422,7 +422,7 @@ async def _rpc(url: str, method: str, params: dict, headers: dict, version: str,
             status, raw = await _fetch(http, "POST", url, json={"jsonrpc": "2.0", "id": uuid.uuid4().hex, "method": method,
                                                                "params": params}, headers=hdr)
     except httpx.HTTPError as exc:
-        raise A2AError(-32603, f"원격 에이전트 연결 실패: {type(exc).__name__}", http_status=502) from exc
+        raise A2AError(-32603, f"원격 에이전트 연결 실패: {error_label(exc)}", http_status=502) from exc
     if status in (401, 403):
         raise A2AError(-32003, f"원격 에이전트 인증 실패 ({status})", http_status=502)
     if status >= 400:
@@ -798,7 +798,7 @@ def _stream(agent: AgentRef, ctx: CallContext, rid, url: str, method: str, param
             yield _sse(rid, error={"code": exc.code, "message": exc.message})
         except httpx.HTTPError as exc:
             status = "error"
-            yield _sse(rid, error={"code": -32603, "message": f"연결 실패: {type(exc).__name__}"})
+            yield _sse(rid, error={"code": -32603, "message": f"연결 실패: {error_label(exc)}"})
         finally:
             await run_in_threadpool(_usage, ctx, agent.id, int((time.perf_counter() - t0) * 1000), status)
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})

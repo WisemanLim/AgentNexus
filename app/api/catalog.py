@@ -625,12 +625,12 @@ class FetchIn(BaseModel):
 @router.post("/api/v1/registry/fetch", tags=["registry"])
 def fetch_server_json(body: FetchIn, _: Principal = Depends(require("registry:publish"))):
     """URL 에서 server.json 가져오기 (SCR-E04 ② URL 경로) — 게이트웨이 egress, 1MB 제한."""
-    from app.core.http import sync_client
+    from app.core.http import error_label, sync_client
     try:
         with sync_client(timeout=10) as http:
             res = http.get(body.url)
     except Exception as exc:  # noqa: BLE001
-        raise bad_request(f"가져오기 실패: {type(exc).__name__}", code="fetch_failed") from exc
+        raise bad_request(f"가져오기 실패: {error_label(exc)}", code="fetch_failed") from exc
     if res.status_code >= 400 or len(res.content) > 1_000_000:
         raise bad_request(f"가져오기 실패: HTTP {res.status_code}" if res.status_code >= 400 else "1MB 초과", code="fetch_failed")
     return {"text": res.text, "status": res.status_code}

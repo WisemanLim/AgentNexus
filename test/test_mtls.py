@@ -8,6 +8,7 @@ import ipaddress
 import json
 import socket
 import ssl
+import sys
 import threading
 import time
 
@@ -22,6 +23,8 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Mount, Route
 
+from test.conftest import strict_x509
+
 MCP_H = {"Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"}
 
 
@@ -33,13 +36,14 @@ def _pem_key(k) -> bytes:
     return k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
 
 
-def _cert(subject: str, key, issuer_name, issuer_key, *, ca=False, server=False):
+def _cert(subject: str, key, issuer_name, issuer_key, *, ca=False, server=False, strict=True):
     now = dt.datetime.now(dt.timezone.utc)
     b = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)]))
          .issuer_name(issuer_name or x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, subject)]))
          .public_key(key.public_key()).serial_number(x509.random_serial_number())
-         .not_valid_before(now - dt.timedelta(minutes=5)).not_valid_after(now + dt.timedelta(days=1))
-         .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True))
+         .not_valid_before(now - dt.timedelta(minutes=5)).not_valid_after(now + dt.timedelta(days=1)))
+    b = (strict_x509(b, key, issuer_key, ca) if strict  # strict=False: AKI·SKI·키 용도가 없는 예전 사설 CA 인증서
+         else b.add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True))
     if server:
         b = b.add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"),
                                                          x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), False)
@@ -59,9 +63,11 @@ def pki(tmp_path_factory):
     srv = _cert("localhost", srv_key, ca.subject, ca_key, server=True)
     cli = _cert("agentnexus-gateway", cli_key, ca.subject, ca_key)
     bad_cli = _cert("intruder", bad_key, rogue.subject, rogue_key)
+    old_srv = _cert("localhost", srv_key, ca.subject, ca_key, server=True, strict=False)
     pem = lambda c: c.public_bytes(serialization.Encoding.PEM)  # noqa: E731
     (d / "ca.pem").write_bytes(pem(ca))
     (d / "srv.pem").write_bytes(pem(srv))
+    (d / "old-srv.pem").write_bytes(pem(old_srv))
     (d / "srv.key").write_bytes(_pem_key(srv_key))
     return {"dir": d, "ca": pem(ca).decode(), "rogue_ca": pem(rogue).decode(),
             "client": (pem(cli) + _pem_key(cli_key)).decode(), "bad_client": (pem(bad_cli) + _pem_key(bad_key)).decode()}
@@ -195,3 +201,84 @@ def test_a2a_agent_card_over_mtls(client, H, tls_server, secrets_stored):
     assert ok.status_code == 201, ok.text
     assert ok.json()["name"] == "mTLS 에이전트" and json.dumps(ok.json()).count("PRIVATE") == 0
     assert client.post("/api/v1/a2a/agents/mtls-agent/refresh", headers=H["admin"]).status_code == 200
+
+
+# ── 엄격 검증 (Python 3.13 VERIFY_X509_STRICT) ──
+@pytest.fixture()
+def old_cert_server(pki):
+    """AKI 없는 서버 인증서로 핸드셰이크만 하는 TLS 서버."""
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ctx.load_cert_chain(pki["dir"] / "old-srv.pem", pki["dir"] / "srv.key")
+    sock = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        while True:
+            try:
+                conn, _ = sock.accept()
+            except OSError:  # 닫힘 — 시험 끝
+                return
+            try:
+                conn.settimeout(5)
+                ctx.wrap_socket(conn, server_side=True).close()
+            except OSError:  # 클라이언트가 인증서를 거부
+                conn.close()
+    th = threading.Thread(target=serve, daemon=True)
+    th.start()
+    yield f"https://127.0.0.1:{sock.getsockname()[1]}"
+    sock.shutdown(socket.SHUT_RDWR)
+    sock.close()
+    th.join(timeout=5)
+
+
+def _handshake(ca_pem: str, cert_pem: bytes, key_pem: bytes, tmp_path, host: str) -> None:
+    """메모리 핸드셰이크 — 클라이언트는 파이썬 버전과 무관하게 엄격 검증."""
+    (tmp_path / "s.pem").write_bytes(cert_pem + key_pem)
+    srv_ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    srv_ctx.load_cert_chain(tmp_path / "s.pem")
+    cli_ctx = ssl.create_default_context(cadata=ca_pem)
+    cli_ctx.verify_flags |= ssl.VERIFY_X509_STRICT
+    a, b = ssl.MemoryBIO(), ssl.MemoryBIO()
+    peers = [cli_ctx.wrap_bio(a, b, server_hostname=host), srv_ctx.wrap_bio(b, a, server_side=True)]
+    for _ in range(4):
+        for p in list(peers):
+            try:
+                p.do_handshake()
+                peers.remove(p)
+            except ssl.SSLWantReadError:
+                pass
+    assert not peers
+
+
+def test_certificates_pass_strict_verification(pki, tmp_path):
+    from test.test_a2a_grpc import _self_signed
+    from test.test_lv2_hardening import _ip_cert
+    d = pki["dir"]
+    _handshake(pki["ca"], (d / "srv.pem").read_bytes(), (d / "srv.key").read_bytes(), tmp_path, "localhost")
+    for host, (key, cert) in (("localhost", _self_signed()), ("127.0.0.1", _ip_cert())):  # gRPC(BoringSSL) 시험용
+        _handshake(cert.decode(), cert, key, tmp_path, host)
+    with pytest.raises(ssl.SSLCertVerificationError, match="Missing Authority Key Identifier"):
+        _handshake(pki["ca"], (d / "old-srv.pem").read_bytes(), (d / "srv.key").read_bytes(), tmp_path, "localhost")
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="엄격 검증은 Python 3.13 부터 기본")
+def test_rejected_certificate_tells_the_reason(client, H, old_cert_server, tls_server, secrets_stored):
+    """AKI 없는 인증서는 거부하고, MCP·A2A·LLM 공급자 모두 이유를 알려 준다. 호스트 이름은 이유에 싣지 않는다."""
+    reason = "Missing Authority Key Identifier"
+    doc = {"$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+           "name": "io.test/old-cert", "title": "Old Cert", "description": "AKI 없는 인증서", "version": "1.0.0",
+           "remotes": [{"type": "streamable-http", "url": f"{old_cert_server}/mcp"}]}
+    reg = client.post("/api/v1/mcp-servers", json={"server_json": doc, "namespace": "old-cert"}, headers=H["admin"])
+    assert reg.status_code == 201, reg.text
+    mcp = _set_tls(client, H, "old-cert", _tls(cert=None))
+    assert mcp["health"] == "unhealthy" and reason in mcp["error"] and "README" in mcp["error"], mcp
+    card = client.post("/api/v1/a2a/agents", json={"url": old_cert_server, "id": "old-cert-agent", "auth": {"tls": _tls(cert=None)}},
+                       headers=H["admin"])
+    assert card.status_code == 502 and reason in card.text, card.text
+    assert client.post("/api/v1/providers", json={"id": "old-cert-llm", "name": "Old Cert LLM", "kind": "openai_compat",
+                                                  "base_url": f"{old_cert_server}/v1", "options": {"tls": _tls(cert=None)}},
+                       headers=H["admin"]).status_code == 201
+    llm = client.post("/api/v1/providers/old-cert-llm/test", json={}, headers=H["admin"])
+    assert llm.json()["ok"] is False and reason in llm.text, llm.text
+    untrusted = _set_tls(client, H, "mtls-echo", _tls(ca="tls/rogue-ca"))  # 다른 검증 실패도 사유가 보인다
+    assert "인증서 검증 실패" in untrusted["error"], untrusted
+    _set_tls(client, H, "mtls-echo", _tls())

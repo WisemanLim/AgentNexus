@@ -5,7 +5,7 @@ goes through one AI gateway that applies policy, limits, guards, identity propag
 
 > Source documents: [PRD.md](PRD.md) (originals `.docs/AgentNexus_PRD.pdf` · `.docs/AgentNexus_UI_Design.pdf`) · plan
 > [docs/implementation-plan.md](docs/implementation-plan.md) · compliance overlay [COMPLIANCE.md](COMPLIANCE.md) · 한국어: [README.md](README.md)
-> Stack: Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 8 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (optional) OPA
+> Stack: Python 3.13 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 8 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (optional) OPA
 
 ## Components
 
@@ -343,6 +343,21 @@ $ curl -s -H "Authorization: Bearer $OPS" http://127.0.0.1:8800/api/v1/gateway/b
 POST /api/v1/gateway/secrets       {"name":"jira-ca","kind":"certificate","value":"-----BEGIN CERTIFICATE-----…"}
 PATCH /api/v1/mcp-servers/jira     {"auth":{…,"tls":{"ca_secret":"jira-ca","client_cert_secret":"jira-client","verify":true}}}
 PUT /api/v1/gateway/security       {"mtls":{"upstream":"required"}}   # disabled · optional (default) · required (fail closed, 403 mtls_required)
+```
+
+### Upstream certificate requirements (upgrade note)
+
+The image now runs Python 3.13, which verifies the certificates of the TLS servers the gateway connects to (HTTPS upstream MCP, A2A, LLM and
+external IdP, `rediss://` Valkey) **strictly** against RFC 5280. A private-CA certificate that passed on 3.12 is rejected if it lacks, for example, an
+Authority Key Identifier (AKI); the server status or error then gives the reason, such as `인증서 검증 실패: Missing Authority Key Identifier`
+("certificate verification failed"). Reissue the certificate instead of turning verification off (`verify:false`): the server certificate needs an AKI, and the CA
+certificate needs an SKI, a critical `basicConstraints=CA:TRUE` and `keyUsage=keyCertSign`. gRPC (`grpcs://`) and PostgreSQL connections are unchanged. Check before upgrading:
+
+```bash
+# certificate files: anything but OK means reissue
+openssl verify -x509_strict -CAfile ca.crt server.crt
+# running server: must end with Verify return code: 0 (ok)
+openssl s_client -connect host:443 -servername host -CAfile ca.crt -x509_strict -verify_return_error </dev/null
 ```
 
 ## Kubernetes (Helm) and air-gapped installs

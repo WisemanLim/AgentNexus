@@ -35,7 +35,7 @@ def test_third_party_reviewed():
 # ── C42-03 빌드 고정 — 베이스 이미지 digest·uv 버전·잠금 설치 ──
 def test_build_pinned():
     df = (ROOT / "Dockerfile").read_text()
-    for base in ("python:3.12-slim", "node:26-alpine"):
+    for base in ("python:3.13-slim", "node:26-alpine"):
         assert re.search(rf"^FROM {re.escape(base)}@sha256:[0-9a-f]{{64}} ", df, re.M), base
     assert re.search(r"pip install --no-cache-dir uv==\d+\.\d+\.\d+", df)
     assert df.count("uv sync --locked") == 2 and "npm ci" in df

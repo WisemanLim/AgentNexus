@@ -27,7 +27,7 @@ from app.core import logs, metrics, security
 from app.core.auth import Principal
 from app.core.config import MCP_PROTOCOL_VERSION, MCP_SUPPORTED_VERSIONS, settings
 from app.core.context import current_trace_id
-from app.core.http import async_client
+from app.core.http import async_client, error_label
 from app.core.tracing import span
 from app.core.ids import new_id, token_urlsafe
 from app.db import SessionLocal, utcnow
@@ -228,7 +228,7 @@ async def discover_auth(srv: ServerRef, challenge: str | None = None) -> dict:
     try:
         return await _discover(url, await _tls(srv))
     except (httpx.HTTPError, ValueError) as exc:
-        raise RpcError(UPSTREAM_ERROR, f"{srv.id} 인증 메타데이터 조회 실패: {type(exc).__name__}",
+        raise RpcError(UPSTREAM_ERROR, f"{srv.id} 인증 메타데이터 조회 실패: {error_label(exc)}",
                        {"server": srv.id}) from exc
 
 
@@ -282,7 +282,7 @@ async def _post(srv: ServerRef, body: dict, headers: dict) -> httpx.Response:
         async with async_client(timeout=settings.upstream_timeout, **tls_kw) as http:
             return await http.post(srv.endpoint, json=body, headers=hdr)
     except httpx.HTTPError as exc:
-        raise RpcError(UPSTREAM_ERROR, f"{srv.id} 연결 실패: {type(exc).__name__}", {"server": srv.id}) from exc
+        raise RpcError(UPSTREAM_ERROR, f"{srv.id} 연결 실패: {error_label(exc)}", {"server": srv.id}) from exc
 
 
 # 업스트림에 선언하는 클라이언트 능력 — 서버의 sampling·elicitation 요청은 mcp_consent 가 중계·동의로 처리 (SCR-C08)
@@ -323,7 +323,7 @@ async def _post_rpc(srv: ServerRef, body: dict, headers: dict, rid, ctx) -> tupl
                             return res, msg
                 raise RpcError(UPSTREAM_ERROR, "업스트림 SSE 응답에 결과가 없습니다.")
     except httpx.HTTPError as exc:
-        raise RpcError(UPSTREAM_ERROR, f"{srv.id} 연결 실패: {type(exc).__name__}", {"server": srv.id}) from exc
+        raise RpcError(UPSTREAM_ERROR, f"{srv.id} 연결 실패: {error_label(exc)}", {"server": srv.id}) from exc
 
 
 def _drop_upstream(key: tuple[str, str]):

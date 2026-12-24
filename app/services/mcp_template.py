@@ -197,7 +197,7 @@ dependencies = ["fastmcp>=4", "uvicorn[standard]>=0.30", "httpx>=0.27", "pyjwt[c
 package = false
 '''
 
-_DOCKERFILE = '''FROM python:3.12-slim
+_DOCKERFILE = '''FROM python:3.13-slim
 RUN pip install --no-cache-dir uv
 WORKDIR /srv
 COPY pyproject.toml ./

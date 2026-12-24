@@ -25,7 +25,7 @@ from app.core.config import settings
 from app.core.http import StreamingASGITransport, register_mount
 from app.db import SessionLocal
 from app.services import a2a_grpc, mcp_gateway, secrets
-from test.conftest import approve_agent
+from test.conftest import approve_agent, strict_x509
 from test.test_a2a import AG, call, msg
 from test.test_a2a_grpc import _EchoAgent, md, req
 
@@ -36,9 +36,9 @@ def _ip_cert() -> tuple[bytes, bytes]:
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
     now = datetime.datetime.now(datetime.timezone.utc)
-    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+    cert = (strict_x509(x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
             .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(minutes=1))
-            .not_valid_after(now + datetime.timedelta(hours=1))
+            .not_valid_after(now + datetime.timedelta(hours=1)), key, key)
             .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]), critical=False)
             .sign(key, hashes.SHA256()))
     return (key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()),

@@ -15,7 +15,7 @@ import jwt
 from app.core import security
 from app.core.auth import _external_verify, _map_roles, _upsert_external_user
 from app.core.config import settings
-from app.core.http import sync_client
+from app.core.http import error_label, sync_client
 from app.core.ids import token_urlsafe
 from app.db import utcnow
 from app.models import BrokerRequest, IdpConnection
@@ -68,7 +68,7 @@ def _meta(idp: IdpConnection) -> dict:
     except BrokerError:
         raise
     except Exception as exc:  # noqa: BLE001 — 네트워크·형식 오류
-        raise BrokerError("idp_unavailable", f"discovery 실패: {type(exc).__name__}") from exc
+        raise BrokerError("idp_unavailable", f"discovery 실패: {error_label(exc)}") from exc
     idp.discovery = {k: meta.get(k) for k in ("authorization_endpoint", "token_endpoint", "jwks_uri", "userinfo_endpoint",
                                               "code_challenge_methods_supported")}
     idp.jwks_uri = idp.jwks_uri or meta.get("jwks_uri")
@@ -103,7 +103,7 @@ def _exchange(db, idp: IdpConnection, code: str, verifier: str) -> dict:
         with sync_client(timeout=15) as http:
             res = http.post(srv(idp, meta["token_endpoint"]), data=form)
     except Exception as exc:  # noqa: BLE001
-        raise BrokerError("idp_unavailable", f"토큰 교환 실패: {type(exc).__name__}") from exc
+        raise BrokerError("idp_unavailable", f"토큰 교환 실패: {error_label(exc)}") from exc
     if res.status_code >= 400:
         err = (res.json() if res.headers.get("content-type", "").startswith("application/json") else {}) or {}
         raise BrokerError("token_invalid", f"토큰 교환 거부: {err.get('error') or res.status_code}")
