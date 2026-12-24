@@ -11,8 +11,11 @@ const proxied = ['/api', '/idp', '/v1', '/v0', '/mcp', '/a2a', '/health', '/metr
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  build: { assetsDir: '_app', chunkSizeWarningLimit: 2000 },
-  esbuild: { legalComments: 'eof' }, // 의존성 라이선스 주석(@license·@preserve·/*!)을 번들 끝에 보존 (D17-③)
+  build: {
+    assetsDir: '_app',
+    chunkSizeWarningLimit: 2000,
+    rolldownOptions: { output: { comments: { legal: true } } }, // 의존성 라이선스 주석(@license·@preserve·/*!)을 번들에 보존 (D17-③)
+  },
   server: { host: '0.0.0.0', port: 5173, proxy: Object.fromEntries(proxied.map((p) => [p, { target }])) },
   test: { globals: true, environment: 'jsdom', setupFiles: ['src/test/setup.ts'], css: false, include: ['src/**/*.test.{ts,tsx}'] },
 })

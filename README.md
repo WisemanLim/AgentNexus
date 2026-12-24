@@ -5,7 +5,7 @@ MCP + AI Gateway + A2A 통합 에이전트 플랫폼. 사용자는 자연어로 
 
 > 기준 문서: [PRD.md](PRD.md) (원본 `.docs/AgentNexus_PRD.pdf` · `.docs/AgentNexus_UI_Design.pdf`) · 구현 계획 [docs/implementation-plan.md](docs/implementation-plan.md)
 > · 규제 오버레이 [COMPLIANCE.md](COMPLIANCE.md) · English: [README.en.md](README.en.md)
-> 스택: Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 7 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (선택) OPA
+> 스택: Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 8 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (선택) OPA
 
 ## 구성요소
 
@@ -175,7 +175,7 @@ prod 에서는 password grant 가 비활성화되고, 최초 관리자는 `BOOTS
 
 ## 웹 콘솔
 
-React 19 + TypeScript + Vite 7 SPA(`web/`). 폰트(Pretendard)까지 로컬 번들이라 에어갭에서도 외부 요청이 없다.
+React 19 + TypeScript + Vite 8 SPA(`web/`). 폰트(Pretendard)까지 로컬 번들이라 에어갭에서도 외부 요청이 없다.
 라우트: 운영 개요 `/console` · 채팅 `/chat` · 에이전트 `/console/agents/{id}/graph|code|test` · 카탈로그 `/console/catalog` ·
 MCP `/console/mcp-servers/{id}[/inspect]` · A2A `/console/a2a[/tasks[/{id}]]` · 게이트웨이 `/console/gateway[/policies|limits|approvals|routing/models|tools|log|security|secrets|governance[/rules]|model-api|mcp|a2a]` ·
 모델 `/console/models[/new|playground|tokens|providers]` · Identity `/console/identity/users|propagation|idp[/new]|token-exchange|mcp-auth|workloads` ·

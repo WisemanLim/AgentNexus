@@ -56,7 +56,7 @@
 
 | 항목 | 도메인 권장 | 이 프로젝트 | 비고 |
 |---|---|---|---|
-| frontend | Next.js(App Router) + TS + Tailwind/shadcn | React 19 + TS + Vite 7 SPA + Tailwind 4(shadcn 스타일) — `web/` | PRD D4: FastAPI 정적 서빙·폰트 로컬 번들(에어갭). SSR 불필요한 관리 콘솔이라 Vite SPA 채택 |
+| frontend | Next.js(App Router) + TS + Tailwind/shadcn | React 19 + TS + Vite 8 SPA + Tailwind 4(shadcn 스타일) — `web/` | PRD D4: FastAPI 정적 서빙·폰트 로컬 번들(에어갭). SSR 불필요한 관리 콘솔이라 Vite SPA 채택 |
 | backend | NestJS 또는 FastAPI, OpenAPI 계약(API-first) | FastAPI | 일치 |
 | data | PostgreSQL + Prisma, Redis | PostgreSQL 17 + SQLAlchemy 2/Alembic, Valkey 8 | ORM 만 다름(Python 스택 표준). Redis → Valkey(BSD-3, PRD D6) |
 | tenancy | subdomain/row-level(RLS) → schema/DB-per-tenant | 팀 단위 애플리케이션 필터(RLS 대체) | SQLite·PostgreSQL 공통 동작을 위해 DB RLS 대신 쿼리 범위 강제 — 팀 간 누출 시험(4th·9th) |

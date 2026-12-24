@@ -5,7 +5,7 @@ goes through one AI gateway that applies policy, limits, guards, identity propag
 
 > Source documents: [PRD.md](PRD.md) (originals `.docs/AgentNexus_PRD.pdf` · `.docs/AgentNexus_UI_Design.pdf`) · plan
 > [docs/implementation-plan.md](docs/implementation-plan.md) · compliance overlay [COMPLIANCE.md](COMPLIANCE.md) · 한국어: [README.md](README.md)
-> Stack: Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 7 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (optional) OPA
+> Stack: Python 3.12 · FastAPI · SQLAlchemy 2 + Alembic · uv / React 19 · Vite 8 · Tailwind 4 / PostgreSQL 17 · Valkey 8 · (optional) OPA
 
 ## Components
 
@@ -175,7 +175,7 @@ Host ports: api `8800` (8000 is taken by another project on this host), A2A gRPC
 
 ## Web console
 
-A React 19 + TypeScript + Vite 7 SPA in `web/`. Fonts (Pretendard) are bundled locally, so it makes no external requests in an air-gapped network.
+A React 19 + TypeScript + Vite 8 SPA in `web/`. Fonts (Pretendard) are bundled locally, so it makes no external requests in an air-gapped network.
 Routes: overview `/console` · chat `/chat` · agents `/console/agents/{id}/graph|code|test` · catalog `/console/catalog` ·
 MCP `/console/mcp-servers/{id}[/inspect]` · A2A `/console/a2a[/tasks[/{id}]]` · gateway `/console/gateway[/policies|limits|approvals|routing/models|tools|log|security|secrets|governance[/rules]|model-api|mcp|a2a]` ·
 models `/console/models[/new|playground|tokens|providers]` · identity `/console/identity/users|propagation|idp[/new]|token-exchange|mcp-auth|workloads` ·
